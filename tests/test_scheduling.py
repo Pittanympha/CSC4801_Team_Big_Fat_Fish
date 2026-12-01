@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 import threading
+import time
 from datetime import timedelta
 
 from app import services
 from app.errors import AppError
-from app.timeutil import format_utc, utc_now
+from app.timeutil import format_utc, iso_z, utc_now
 from tests.support import AppTestCase
 
 
@@ -91,6 +93,36 @@ class AvailabilityTests(AppTestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.count("interview_slots"), 1)
         self.assertEqual(self.count("bookings"), 1)
+
+    def test_fp_sched_1_rechecks_future_after_write_lock_wait(self):
+        """A lock wait must not turn a future slot into a persisted past slot."""
+        start = utc_now() + timedelta(seconds=1.5)
+        end = start + timedelta(minutes=30)
+
+        lock = sqlite3.connect(self.db_path, timeout=10.0, isolation_level=None)
+        lock.execute("BEGIN IMMEDIATE")
+        result: list[tuple] = []
+
+        def worker():
+            with self.app.app_context():
+                try:
+                    services.create_slot(self.employer, self.job, iso_z(start), iso_z(end))
+                except AppError as exc:
+                    result.append((exc.status, exc.message))
+                except Exception as exc:  # pragma: no cover - diagnostic
+                    result.append(("unexpected", repr(exc)))
+                else:
+                    result.append(("created", None))
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        time.sleep(2.2)  # the requested start is now in the past; worker is blocked
+        lock.commit()
+        lock.close()
+        thread.join(timeout=10)
+
+        self.assertEqual(result, [(400, "Interview slots must start in the future.")])
+        self.assertEqual(self.count("interview_slots"), 0)
 
     def test_fp_sched_1_other_employer_cannot_manage_availability(self):
         slot = self.add_slot(self.employer, self.job)

@@ -36,6 +36,18 @@ MAX_RESUME_LENGTH = 100_000
 MIN_PASSWORD_LENGTH = 8
 
 
+def _reject_nul(value: str, field: str) -> None:
+    """Reject NUL bytes before they reach SQLite CHECK constraints.
+
+    SQLite's length() and trim() stop at a NUL byte, so a value consisting only
+    of ``\\x00`` passes Python's non-empty validation but violates the column
+    CHECK.  Converting that into a normal ValidationError keeps every malformed
+    field on the documented 400 path instead of leaking an IntegrityError as 500.
+    """
+    if "\x00" in value:
+        raise ValidationError(f"{field} must not contain NUL characters.")
+
+
 # ---------------------------------------------------------------------------
 # Accounts and profiles
 # ---------------------------------------------------------------------------
@@ -54,6 +66,7 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
     email = (email or "").strip().lower()
     display_name = (display_name or "").strip()
     password = password or ""
+    _reject_nul(display_name, "Display name")
 
     if role not in ROLES:
         raise ValidationError("Choose either Candidate or Employer.")
@@ -139,6 +152,7 @@ def update_candidate_profile(
 ) -> None:
     display_name = (display_name or "").strip()
     resume_text = resume_text or ""
+    _reject_nul(display_name, "Display name")
     if not display_name:
         raise ValidationError("Display name is required.")
     if len(display_name) > 120:
@@ -146,6 +160,8 @@ def update_candidate_profile(
     if len(resume_text) > MAX_RESUME_LENGTH:
         raise ValidationError("Resume is too long.")
     skills = sorted(normalize_skills(skills_raw))
+    for skill in skills:
+        _reject_nul(skill, "Skill")
 
     with transaction() as db:
         db.execute(
@@ -194,6 +210,8 @@ def get_company_profile(employer_id: int) -> dict:
 def update_company_profile(employer_id: int, company_name: str, description: str) -> None:
     company_name = (company_name or "").strip()
     description = (description or "").strip()
+    _reject_nul(company_name, "Company name")
+    _reject_nul(description, "Company description")
     if not company_name:
         raise ValidationError("Company name is required.")
     if len(company_name) > 160:
@@ -505,6 +523,8 @@ def save_job(
 ) -> int:
     title = (title or "").strip()
     description = (description or "").strip()
+    _reject_nul(title, "Job title")
+    _reject_nul(description, "Job description")
     if not title:
         raise ValidationError("Job title is required.")
     if len(title) > 160:
@@ -514,6 +534,8 @@ def save_job(
     if len(description) > 20_000:
         raise ValidationError("Job description is too long.")
     skills = sorted(normalize_skills(skills_raw))
+    for skill in skills:
+        _reject_nul(skill, "Skill")
     now = iso_z(utc_now())
 
     with transaction() as db:
@@ -618,22 +640,27 @@ def list_slots(employer_id: int, job_id: int) -> list[dict]:
 
 
 def create_slot(employer_id: int, job_id: int, start_raw: str, end_raw: str) -> int:
-    job = _get_owned_job(employer_id, job_id)
     try:
         start = parse_utc(start_raw)
         end = parse_utc(end_raw)
     except ValueError as exc:
         raise ValidationError("Enter a valid start and end date/time.") from exc
 
-    now = utc_now()
-    if start <= now:
-        raise ValidationError("Interview slots must start in the future.")
     if end <= start:
         raise ValidationError("End time must be after the start time.")
     if end - start != timedelta(minutes=SLOT_MINUTES):
         raise ValidationError(f"Interview slots must be exactly {SLOT_MINUTES} minutes long.")
 
+    # Both the ownership lookup and the "start is in the future" check happen
+    # after BEGIN IMMEDIATE has acquired SQLite's write lock.  A competing writer
+    # can hold that lock long enough for the requested start to pass while this
+    # request waits; rechecking here prevents a slot from being inserted already
+    # in the past.
     with transaction() as db:
+        job = _get_owned_job(employer_id, job_id)
+        now = utc_now()
+        if start <= now:
+            raise ValidationError("Interview slots must start in the future.")
         cursor = db.execute(
             "INSERT INTO interview_slots (job_id, employer_id, start_at, end_at, created_at) "
             "VALUES (?, ?, ?, ?, ?)",

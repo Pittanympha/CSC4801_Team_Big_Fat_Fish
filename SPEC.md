@@ -287,7 +287,10 @@ Carol/Backend (0), and Alice/Junior Generalist (100, empty requirement).
   datetime-local value. Values are interpreted and stored as UTC (`Z` suffix);
   every UI label says UTC, which is the documented unambiguous timezone.
 - The start must be in the future, the end must be after the start, and the
-  duration must be exactly 30 minutes. Other durations are `400`.
+  duration must be exactly 30 minutes. Other durations are `400`. The future
+  check is repeated after `BEGIN IMMEDIATE` acquires the write lock (and the
+  job ownership lookup happens there too), so a request that waited for a
+  competing writer cannot persist a slot whose start has already passed.
 - Booked slots are excluded from the candidate query. An employer may not delete
   a booked slot (`409`).
 
@@ -346,6 +349,7 @@ schema independently of the service code.
 | Session theft/fixation | HttpOnly + SameSite=Lax cookie, session cleared on login/logout, role read from DB |
 | Open redirect | `next` restricted to local absolute paths |
 | Large payloads | `MAX_CONTENT_LENGTH = 2 MiB` |
+| Malformed text (NUL) | shared service validators reject NUL bytes with `400` before SQLite `length()`/`trim()` CHECK constraints can raise an uncaught `IntegrityError` |
 | Uploads | not supported, so no file-upload attack surface |
 
 Known security limitation: this local demo does not implement per-form CSRF
@@ -356,7 +360,8 @@ synchronizer tokens.
 ## 10. Error and validation contract
 
 - **400** — missing/invalid title, description, company name, status, slot
-  duration, past slot, end before start, bad email/password.
+  duration, past slot, end before start, bad email/password, or a NUL/control
+  character in a validated text field.
 - **401** — no session on a non-GET request, bad login credentials, or a
   protected GET with `Accept: application/json` rather than a browser.
 - **403** — wrong role, foreign resume, foreign job, foreign applicant list,

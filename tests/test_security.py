@@ -166,6 +166,54 @@ class XssTests(AppTestCase):
         self.assertIn("&lt;img", company_page)
 
 
+class NulByteValidationTests(AppTestCase):
+    """A NUL byte must be a 400 validation error, never an uncaught 500."""
+
+    def setUp(self):
+        super().setUp()
+        self.employer = self.add_user("hr@example.test", "Employer", "Hiring Co")
+        self.candidate = self.add_user("cand@example.test", "Candidate", "Cand")
+        self.job = self.add_job(self.employer)
+
+    def test_fp_can_1_nul_display_name_and_skill_return_400_not_500(self):
+        self.login("cand@example.test")
+
+        display_name = self.post(
+            "/candidate/profile",
+            {"display_name": "\x00", "skills": "", "resume_text": ""},
+        )
+        self.assertEqual(display_name.status_code, 400)
+        self.assertNotEqual(display_name.status_code, 500)
+        profile = self.call(services.get_candidate_profile, self.candidate)
+        self.assertEqual(profile["display_name"], "Cand")
+        self.assertEqual(profile["skills"], [])
+
+        skill = self.post(
+            "/candidate/profile",
+            {"display_name": "Cand", "skills": "\x00", "resume_text": ""},
+        )
+        self.assertEqual(skill.status_code, 400)
+        self.assertNotEqual(skill.status_code, 500)
+        self.assertEqual(self.count("candidate_skills"), 0)
+
+    def test_fp_emp_2_nul_job_title_skill_and_description_return_400_not_500(self):
+        self.login("hr@example.test")
+        before_jobs = self.count("jobs")
+        before_skills = self.count("job_skills")
+
+        for field, payload in (
+            ("title", {"title": "\x00", "description": "Valid", "skills": ""}),
+            ("description", {"title": "Valid", "description": "\x00", "skills": ""}),
+            ("skills", {"title": "Valid", "description": "Valid", "skills": "\x00"}),
+        ):
+            with self.subTest(field=field):
+                response = self.post("/employer/jobs/new", payload)
+                self.assertEqual(response.status_code, 400)
+                self.assertNotEqual(response.status_code, 500)
+                self.assertEqual(self.count("jobs"), before_jobs)
+                self.assertEqual(self.count("job_skills"), before_skills)
+
+
 class SecretsAndTestIsolationTests(AppTestCase):
     def test_fp_sec_4_env_example_contains_placeholders_only(self):
         example = (PROJECT_ROOT / ".env.example").read_text(encoding="utf-8")
