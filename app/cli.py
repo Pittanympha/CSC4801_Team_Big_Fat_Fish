@@ -8,12 +8,25 @@ Usage:
 
 from __future__ import annotations
 
+import os
+
 import click
 from flask import Flask
 
 from . import create_app
 from .db import init_db
 from .seed import seed_database
+
+
+def _env_host() -> str:
+    return os.environ.get("HOST", "127.0.0.1")
+
+
+def _env_port() -> int:
+    try:
+        return int(os.environ.get("PORT", "8000"))
+    except ValueError:
+        return 8000
 
 
 def _app() -> Flask:
@@ -48,8 +61,8 @@ def seed_command() -> None:
 
 
 @cli.command("run")
-@click.option("--host", default="127.0.0.1", show_default=True)
-@click.option("--port", default=8000, type=int, show_default=True)
+@click.option("--host", default=_env_host, show_default="HOST or 127.0.0.1")
+@click.option("--port", default=_env_port, type=int, show_default="PORT or 8000")
 def run_command(host: str, port: int) -> None:
     """Start the development HTTP server (threaded)."""
     app = _app()

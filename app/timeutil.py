@@ -7,7 +7,20 @@ unambiguous timezone required by FP-SCHED-1.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
+
+_OFFSET_RE = re.compile(r"([+-])(\d{2}):(\d{2})(?::(\d{2}))?$")
+
+
+def _validate_offset(text: str) -> None:
+    """Reject offsets Python would silently normalize (e.g. +01:75 -> +02:15)."""
+    match = _OFFSET_RE.search(text)
+    if not match:
+        return
+    _, hours, minutes, seconds = match.groups()
+    if int(hours) > 23 or int(minutes) > 59 or int(seconds or 0) > 59:
+        raise ValueError("invalid UTC offset")
 
 
 def utc_now() -> datetime:
@@ -29,6 +42,7 @@ def parse_utc(value: str) -> datetime:
         raise ValueError("missing datetime")
     if text.endswith("Z"):
         text = text[:-1] + "+00:00"
+    _validate_offset(text)
     parsed = datetime.fromisoformat(text)
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)

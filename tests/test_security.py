@@ -213,6 +213,62 @@ class NulByteValidationTests(AppTestCase):
                 self.assertEqual(self.count("jobs"), before_jobs)
                 self.assertEqual(self.count("job_skills"), before_skills)
 
+    def test_fp_sec_3_control_characters_are_rejected_on_single_line_fields(self):
+        self.login("cand@example.test")
+        before_profiles = self.count("candidate_profiles")
+        for name, skills in (("\x01", ""), ("Cand", "\x1b"), ("\x7f", "")):
+            with self.subTest(name=name, skills=skills):
+                response = self.post(
+                    "/candidate/profile",
+                    {"display_name": name, "skills": skills, "resume_text": ""},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(self.count("candidate_profiles"), before_profiles)
+        self.assertEqual(
+            self.call(services.get_candidate_profile, self.candidate)["display_name"], "Cand"
+        )
+
+        self.logout()
+        self.login("hr@example.test")
+        company = self.post(
+            "/employer/company", {"company_name": "Acme\x01", "description": ""}
+        )
+        self.assertEqual(company.status_code, 400)
+        self.assertEqual(
+            self.scalar("SELECT company_name FROM employer_profiles"), "Hiring Co"
+        )
+        before_jobs = self.count("jobs")
+        job = self.post(
+            "/employer/jobs/new",
+            {"title": "Backend\x07", "description": "", "skills": ""},
+        )
+        self.assertEqual(job.status_code, 400)
+        self.assertEqual(self.count("jobs"), before_jobs)
+
+    def test_fp_sec_3_newlines_are_allowed_in_multiline_text(self):
+        self.login("cand@example.test")
+        response = self.post(
+            "/candidate/profile",
+            {"display_name": "Cand", "skills": "", "resume_text": "line one\nline two"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.call(services.get_candidate_profile, self.candidate)["resume_text"],
+            "line one\nline two",
+        )
+
+        self.logout()
+        self.login("hr@example.test")
+        response = self.post(
+            "/employer/jobs/new",
+            {"title": "Backend", "description": "first\nsecond", "skills": "Python"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(
+            "first\nsecond",
+            self.scalar("SELECT description FROM jobs ORDER BY id DESC LIMIT 1"),
+        )
+
 
 class SecretsAndTestIsolationTests(AppTestCase):
     def test_fp_sec_4_env_example_contains_placeholders_only(self):

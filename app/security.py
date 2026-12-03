@@ -44,7 +44,6 @@ def current_user() -> dict | None:
 def login_user(user_id: int) -> None:
     session.clear()
     session["user_id"] = int(user_id)
-    session.permanent = True
 
 
 def logout_user() -> None:
@@ -55,7 +54,11 @@ def safe_next_url(target: str | None) -> str | None:
     """Only allow same-site relative redirects (prevents open redirects)."""
     if not target:
         return None
-    parsed = urlparse(target)
+    try:
+        parsed = urlparse(target)
+    except ValueError:
+        # urlparse raises for malformed bracket hosts such as "http://[".
+        return None
     if parsed.scheme or parsed.netloc:
         return None
     if not target.startswith("/") or target.startswith("//"):
@@ -63,12 +66,18 @@ def safe_next_url(target: str | None) -> str | None:
     return target
 
 
+def _prefers_json() -> bool:
+    accept = request.accept_mimetypes
+    return accept["application/json"] > accept["text/html"] and accept["application/json"] > 0
+
+
 def login_required(role: str | None = None):
     """Enforce authentication and, optionally, one application role.
 
     Unauthenticated browser navigations are redirected to the login page
-    (allowed by FP-AUTH-3); every other unauthenticated request receives 401.
-    A signed-in user with the wrong role receives 403.
+    (allowed by FP-AUTH-3); an API-style GET that explicitly prefers JSON and
+    every non-GET unauthenticated request receives 401. A signed-in user with
+    the wrong role receives 403.
     """
 
     def decorator(view):
@@ -76,7 +85,7 @@ def login_required(role: str | None = None):
         def wrapped(*args, **kwargs):
             user = current_user()
             if user is None:
-                if request.method == "GET":
+                if request.method == "GET" and not _prefers_json():
                     return redirect(url_for("auth.login", next=request.path))
                 abort(401)
             if role is not None and user["role"] != role:

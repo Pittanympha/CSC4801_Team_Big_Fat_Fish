@@ -139,11 +139,19 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("requirements.txt", dockerfile)
         self.assertIn("ENTRYPOINT", dockerfile)
         self.assertNotIn("ADD http", dockerfile)
+        self.assertIn("os.environ.get('PORT'", dockerfile)
+        self.assertIn("/healthz", dockerfile)
 
         checklist = (PROJECT_ROOT / "SUBMISSION_CHECKLIST.md").read_text(encoding="utf-8")
         self.assertIn("40-character", checklist)
         self.assertIn("public", checklist.lower())
         self.assertIn("/commit/", checklist)
+
+    def test_fp_proc_1_docker_healthcheck_uses_runtime_port(self):
+        dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("HEALTHCHECK", dockerfile)
+        self.assertIn("os.environ.get('PORT'", dockerfile)
+        self.assertNotIn("127.0.0.1:8000/healthz", dockerfile)
 
     def test_fp_arch_1_repository_contains_all_stack_layers(self):
         self.assertTrue((PROJECT_ROOT / "app" / "templates" / "base.html").exists())

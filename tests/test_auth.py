@@ -69,6 +69,42 @@ class RegistrationAndSessionTests(AppTestCase):
         self.assertIn("already exists", self.body(response))
         self.assertEqual(self.count("users"), 1)
 
+    def test_fp_auth_1_nul_email_is_rejected_before_uniqueness(self):
+        response = self.post(
+            "/register",
+            {
+                "email": "a\x00b@example.test",
+                "display_name": "Nul Email",
+                "password": "SecurePass123!",
+                "role": "Candidate",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.count("users"), 0)
+
+    def test_fp_auth_1_session_cookie_is_non_permanent(self):
+        self.add_user("session@example.test")
+        response = self.login("session@example.test")
+        cookie = response.headers.get("Set-Cookie", "")
+        self.assertIn("session=", cookie)
+        self.assertNotIn("Expires=", cookie)
+        self.assertNotIn("Max-Age=", cookie)
+
+    def test_fp_auth_3_json_get_without_session_returns_401(self):
+        response = self.client.get(
+            "/candidate/", headers={"Accept": "application/json"}
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_fp_auth_3_malformed_next_host_does_not_500(self):
+        self.add_user("next@example.test")
+        response = self.client.post(
+            "/login?next=http://[",
+            data={"email": "next@example.test", "password": DEFAULT_PASSWORD},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/candidate/", response.headers["Location"])
+
     def test_fp_auth_1_only_two_roles_are_accepted(self):
         response = self.post(
             "/register",

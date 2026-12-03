@@ -36,16 +36,20 @@ MAX_RESUME_LENGTH = 100_000
 MIN_PASSWORD_LENGTH = 8
 
 
-def _reject_nul(value: str, field: str) -> None:
-    """Reject NUL bytes before they reach SQLite CHECK constraints.
+_CONTROL_ALL_RE = re.compile(r"[\x00-\x1f\x7f]")
+_CONTROL_TEXT_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
-    SQLite's length() and trim() stop at a NUL byte, so a value consisting only
-    of ``\\x00`` passes Python's non-empty validation but violates the column
-    CHECK.  Converting that into a normal ValidationError keeps every malformed
-    field on the documented 400 path instead of leaking an IntegrityError as 500.
+
+def _reject_control(value: str, field: str, allow_newlines: bool = False) -> None:
+    """Reject control characters before they reach the database or a template.
+
+    Single-line fields reject every C0 control character and DEL. Multi-line
+    text (resume, descriptions) allows tab, LF, and CR but still rejects NUL,
+    escape, DEL, and the other C0 characters.
     """
-    if "\x00" in value:
-        raise ValidationError(f"{field} must not contain NUL characters.")
+    pattern = _CONTROL_TEXT_RE if allow_newlines else _CONTROL_ALL_RE
+    if pattern.search(value):
+        raise ValidationError(f"{field} must not contain control characters.")
 
 
 # ---------------------------------------------------------------------------
@@ -66,7 +70,8 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
     email = (email or "").strip().lower()
     display_name = (display_name or "").strip()
     password = password or ""
-    _reject_nul(display_name, "Display name")
+    _reject_control(display_name, "Display name")
+    _reject_control(email, "Email")
 
     if role not in ROLES:
         raise ValidationError("Choose either Candidate or Employer.")
@@ -152,7 +157,8 @@ def update_candidate_profile(
 ) -> None:
     display_name = (display_name or "").strip()
     resume_text = resume_text or ""
-    _reject_nul(display_name, "Display name")
+    _reject_control(display_name, "Display name")
+    _reject_control(resume_text, "Resume", allow_newlines=True)
     if not display_name:
         raise ValidationError("Display name is required.")
     if len(display_name) > 120:
@@ -161,7 +167,7 @@ def update_candidate_profile(
         raise ValidationError("Resume is too long.")
     skills = sorted(normalize_skills(skills_raw))
     for skill in skills:
-        _reject_nul(skill, "Skill")
+        _reject_control(skill, "Skill")
 
     with transaction() as db:
         db.execute(
@@ -210,8 +216,8 @@ def get_company_profile(employer_id: int) -> dict:
 def update_company_profile(employer_id: int, company_name: str, description: str) -> None:
     company_name = (company_name or "").strip()
     description = (description or "").strip()
-    _reject_nul(company_name, "Company name")
-    _reject_nul(description, "Company description")
+    _reject_control(company_name, "Company name")
+    _reject_control(description, "Company description", allow_newlines=True)
     if not company_name:
         raise ValidationError("Company name is required.")
     if len(company_name) > 160:
@@ -523,8 +529,8 @@ def save_job(
 ) -> int:
     title = (title or "").strip()
     description = (description or "").strip()
-    _reject_nul(title, "Job title")
-    _reject_nul(description, "Job description")
+    _reject_control(title, "Job title")
+    _reject_control(description, "Job description", allow_newlines=True)
     if not title:
         raise ValidationError("Job title is required.")
     if len(title) > 160:
@@ -535,7 +541,7 @@ def save_job(
         raise ValidationError("Job description is too long.")
     skills = sorted(normalize_skills(skills_raw))
     for skill in skills:
-        _reject_nul(skill, "Skill")
+        _reject_control(skill, "Skill")
     now = iso_z(utc_now())
 
     with transaction() as db:
