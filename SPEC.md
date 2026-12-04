@@ -128,13 +128,15 @@ to the score.
 
 - Registration accepts exactly two roles: `Candidate` and `Employer`. Any other
   role is rejected with `400`.
-- Email is trimmed, lower-cased, and unique case-insensitively at the database
-  level (`COLLATE NOCASE` + `UNIQUE`).
+- Email is trimmed, case-folded, and unique case-insensitively at the database
+  level (`COLLATE NOCASE` + `UNIQUE`); `casefold()` keeps Greek final sigma and
+  similar Unicode case variants in the same identity.
 - Passwords must be at least 8 characters. They are hashed with Werkzeug's
   `scrypt` implementation (`generate_password_hash(..., method="scrypt")`),
   which uses a random salt and is a memory-hard password hash designed for this
-  purpose. Plain text, reversible encryption, and fast general-purpose hashes
-  are not used.
+  purpose. Registration rejects CR/LF in passwords because the native
+  single-line login control cannot submit them unchanged. Plain text,
+  reversible encryption, and fast general-purpose hashes are not used.
 - `password_hash` is never selected into a template, JSON response, or log
   message. Only `id`, `email`, `role`, and `display_name` are exposed.
 

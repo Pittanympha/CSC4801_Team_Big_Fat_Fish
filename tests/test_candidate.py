@@ -46,6 +46,50 @@ class CandidateProfileTests(AppTestCase):
         self.assertEqual(other_profile["skills"], [])
         self.assertEqual(other_profile["resume_text"], "")
 
+    def test_fp_can_1_stale_profile_form_cannot_overwrite_switched_account(self):
+        self.login("other@example.test")
+        self.post(
+            "/candidate/profile",
+            {
+                "profile_form_user_id": str(self.other),
+                "display_name": "Other saved",
+                "skills": "SQL",
+                "resume_text": "Other saved CV",
+            },
+        )
+        self.logout()
+
+        self.login("cand@example.test")
+        self.assertEqual(
+            self.post(
+                "/candidate/profile",
+                {
+                    "profile_form_user_id": str(self.other),
+                    "display_name": "Alpha edited",
+                    "skills": "Python, Rust",
+                    "resume_text": "Alpha draft CV",
+                },
+            ).status_code,
+            409,
+        )
+        other_profile = self.call(services.get_candidate_profile, self.other)
+        self.assertEqual(other_profile["display_name"], "Other saved")
+        self.assertEqual(other_profile["skills"], ["sql"])
+        self.assertEqual(other_profile["resume_text"], "Other saved CV")
+
+        self.assertEqual(
+            self.post(
+                "/candidate/profile",
+                {
+                    "profile_form_user_id": str(self.candidate),
+                    "display_name": "Cand saved",
+                    "skills": "Python",
+                    "resume_text": "Cand CV",
+                },
+            ).status_code,
+            302,
+        )
+
     def test_fp_can_1_resume_owner_can_view_and_replace_it(self):
         self.login("cand@example.test")
         self.assertEqual(

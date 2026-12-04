@@ -67,11 +67,14 @@ def get_user(user_id: int) -> dict | None:
 
 def create_user(email: str, password: str, display_name: str, role: str) -> int:
     """Register one Candidate or Employer account and its empty profile."""
-    email = (email or "").strip().lower()
+    email = (email or "").strip()
     display_name = (display_name or "").strip()
     password = password or ""
     _reject_control(display_name, "Display name")
     _reject_control(email, "Email")
+    # casefold(), not lower(), so Greek final sigma and similar case variants
+    # cannot create two accounts for the same address.
+    email = email.casefold()
 
     if role not in ROLES:
         raise ValidationError("Choose either Candidate or Employer.")
@@ -85,6 +88,8 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
         raise ValidationError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
     if len(password) > 1024:
         raise ValidationError("Password is too long.")
+    if "\r" in password or "\n" in password:
+        raise ValidationError("Password must not contain line breaks.")
 
     password_hash = hash_password(password)
     now = iso_z(utc_now())
@@ -113,7 +118,7 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
 
 
 def authenticate(email: str, password: str) -> dict | None:
-    email = (email or "").strip().lower()
+    email = (email or "").strip().casefold()
     if not email or not password:
         return None
     row = get_db().execute(
@@ -526,10 +531,13 @@ def save_job(
     title: str,
     description: str,
     skills_raw: str,
+    *,
+    allow_legacy_title: bool = False,
 ) -> int:
-    title = (title or "").strip()
+    title = (title or "") if allow_legacy_title else (title or "").strip()
     description = (description or "").strip()
-    _reject_control(title, "Job title")
+    if not allow_legacy_title:
+        _reject_control(title, "Job title")
     _reject_control(description, "Job description", allow_newlines=True)
     if not title:
         raise ValidationError("Job title is required.")

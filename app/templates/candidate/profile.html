@@ -18,9 +18,10 @@
 <div class="split">
   <section class="card">
     <form method="post" action="{{ url_for('candidate.profile') }}" class="stack">
+      <input type="hidden" name="profile_form_user_id" value="{{ profile.id }}">
       <label class="field">
         <span>Display name</span>
-        <input type="text" name="display_name" value="{{ profile.display_name }}" maxlength="120" required>
+        <input type="text" name="display_name" value="{{ profile.display_name }}" maxlength="240" required>
       </label>
 
       <label class="field">

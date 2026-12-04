@@ -24,11 +24,11 @@
 
       <label class="field">
         <span>Display name</span>
-        <input type="text" name="display_name" value="{{ form.display_name }}" maxlength="120" required>
+        <input type="text" name="display_name" value="{{ form.display_name }}" maxlength="240" required>
       </label>
       <label class="field">
         <span>Email</span>
-        <input type="email" name="email" value="{{ form.email }}" maxlength="254" autocomplete="email" required>
+        <input type="text" inputmode="email" name="email" value="{{ form.email }}" maxlength="320" autocomplete="email" required>
       </label>
       <label class="field">
         <span>Password <small class="muted">(at least 8 characters)</small></span>

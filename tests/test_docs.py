@@ -153,6 +153,23 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("os.environ.get('PORT'", dockerfile)
         self.assertNotIn("127.0.0.1:8000/healthz", dockerfile)
 
+    def test_fp_proc_1_browser_limits_match_server_text_limits(self):
+        templates = PROJECT_ROOT / "app" / "templates"
+        checks = {
+            "auth/register.html": ['maxlength="240"', 'maxlength="320"'],
+            "auth/login.html": ['type="text"', 'maxlength="320"'],
+            "candidate/profile.html": ['maxlength="240"'],
+            "employer/job_form.html": ['maxlength="320"'],
+            "employer/company.html": ['maxlength="320"', 'maxlength="10000"'],
+        }
+        for relative, needles in checks.items():
+            text = (templates / relative).read_text(encoding="utf-8")
+            for needle in needles:
+                with self.subTest(template=relative, needle=needle):
+                    self.assertIn(needle, text)
+        self.assertNotIn('type="email"', (templates / "auth/login.html").read_text(encoding="utf-8"))
+        self.assertNotIn('type="email"', (templates / "auth/register.html").read_text(encoding="utf-8"))
+
     def test_fp_arch_1_repository_contains_all_stack_layers(self):
         self.assertTrue((PROJECT_ROOT / "app" / "templates" / "base.html").exists())
         self.assertTrue((PROJECT_ROOT / "app" / "schema.sql").exists())

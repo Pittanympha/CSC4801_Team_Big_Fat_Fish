@@ -69,6 +69,39 @@ class RegistrationAndSessionTests(AppTestCase):
         self.assertIn("already exists", self.body(response))
         self.assertEqual(self.count("users"), 1)
 
+    def test_fp_auth_1_greek_sigma_email_variants_are_one_account(self):
+        lower = "ασ@example.test"
+        upper = "ΑΣ@example.test"
+        base = {
+            "display_name": "Sigma Candidate",
+            "password": "SecurePass123!",
+            "role": "Candidate",
+        }
+        self.assertEqual(self.post("/register", {**base, "email": lower}).status_code, 302)
+        self.logout()
+        response = self.post("/register", {**base, "email": upper})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.count("users"), 1)
+
+        self.login(upper, "SecurePass123!")
+        self.assertEqual(self.get("/candidate/profile").status_code, 200)
+        self.assertIn("Sigma Candidate", self.body(self.get("/candidate/profile")))
+
+    def test_fp_auth_1_password_with_line_breaks_is_rejected(self):
+        for password in ("Business\nDemo2026!", "Business\r\nDemo2026!"):
+            with self.subTest(password=ascii(password)):
+                response = self.post(
+                    "/register",
+                    {
+                        "email": f"linebreak-{len(password)}@example.test",
+                        "display_name": "Line Break",
+                        "password": password,
+                        "role": "Candidate",
+                    },
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(self.count("users"), 0)
+
     def test_fp_auth_1_nul_email_is_rejected_before_uniqueness(self):
         response = self.post(
             "/register",

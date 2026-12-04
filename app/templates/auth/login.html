@@ -13,7 +13,7 @@
       {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
       <label class="field">
         <span>Email</span>
-        <input type="email" name="email" value="{{ form.email }}" autocomplete="email" required autofocus>
+        <input type="text" inputmode="email" name="email" value="{{ form.email }}" maxlength="320" autocomplete="email" required autofocus>
       </label>
       <label class="field">
         <span>Password</span>

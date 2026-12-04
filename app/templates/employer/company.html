@@ -20,11 +20,11 @@
     <form method="post" action="{{ url_for('employer.company') }}" class="stack">
       <label class="field">
         <span>Company name</span>
-        <input type="text" name="company_name" value="{{ company.company_name }}" maxlength="160" required>
+        <input type="text" name="company_name" value="{{ company.company_name }}" maxlength="320" required>
       </label>
       <label class="field">
         <span>Company description</span>
-        <textarea name="description" rows="8" maxlength="5000" placeholder="What the company builds, how it works, and what candidates can expect.">{{ company.description }}</textarea>
+        <textarea name="description" rows="8" maxlength="10000" placeholder="What the company builds, how it works, and what candidates can expect.">{{ company.description }}</textarea>
       </label>
       <div class="form-actions">
         <button class="btn btn-primary" type="submit">Save company</button>

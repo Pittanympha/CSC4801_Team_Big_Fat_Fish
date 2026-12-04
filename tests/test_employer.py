@@ -82,6 +82,23 @@ class JobPostingTests(AppTestCase):
         self.assertEqual(delete.status_code, 302)
         self.assertEqual(self.count("jobs"), 0)
 
+    def test_fp_emp_2_description_edit_preserves_legacy_title(self):
+        job_id = self.add_job(self.employer, title="Backend Engineer")
+        self.execute("UPDATE jobs SET title = ? WHERE id = ?", ("Backend\nEngineer", job_id))
+        self.login("hr@example.test")
+        response = self.post(
+            f"/employer/jobs/{job_id}/edit",
+            {
+                "title": "BackendEngineer",
+                "description": "Updated description.",
+                "skills": "Python",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        job = self.fetchone("SELECT title, description FROM jobs WHERE id = ?", (job_id,))
+        self.assertEqual(job["title"], "Backend\nEngineer")
+        self.assertEqual(job["description"], "Updated description.")
+
     def fetchall_skills(self, job_id: int):
         with self.app.app_context():
             from app.db import get_db

@@ -26,6 +26,18 @@ def dashboard():
 def profile():
     user = current_user()
     if request.method == "POST":
+        submitted_owner = request.form.get("profile_form_user_id")
+        if submitted_owner is not None and submitted_owner != str(user["id"]):
+            current = services.get_candidate_profile(user["id"])
+            return (
+                render_template(
+                    "candidate/profile.html",
+                    profile=current,
+                    skills_text=", ".join(current["skills"]),
+                    error="Your account changed in another tab. Reloaded this account's profile instead of saving the old form.",
+                ),
+                409,
+            )
         try:
             services.update_candidate_profile(
                 candidate_id=user["id"],

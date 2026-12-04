@@ -104,13 +104,22 @@ def job_edit(job_id: int):
     user = current_user()
     job = services.get_employer_job(user["id"], job_id)
     if request.method == "POST":
+        title = request.form.get("title", "")
+        stored_title = job["title"]
+        sanitized = stored_title.replace("\r", "").replace("\n", "")
+        preserve_title = title == stored_title or title == sanitized
+        if preserve_title:
+            # A single-line input drops legacy newlines; preserve the
+            # accepted stored title unless the user actually edited it.
+            title = stored_title
         try:
             services.save_job(
                 user["id"],
                 job_id,
-                request.form.get("title", ""),
+                title,
                 request.form.get("description", ""),
                 request.form.get("skills", ""),
+                allow_legacy_title=preserve_title,
             )
         except AppError as exc:
             job_data = {
