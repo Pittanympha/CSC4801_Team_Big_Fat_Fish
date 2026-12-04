@@ -11,6 +11,9 @@ class OffsetValidationTests(unittest.TestCase):
             "2026-12-04T10:00:00+01:75",
             "2026-12-04T10:00:00+00:60",
             "2026-12-04T10:00:00-01:99",
+            "2026-12-04T10:00:00+0175",
+            "2026-12-04T10:00:00+0060",
+            "2026-12-04T10:00:00+01:75:00.000",
         ):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):

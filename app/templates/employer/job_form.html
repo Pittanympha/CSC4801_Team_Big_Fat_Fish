@@ -20,6 +20,8 @@
     <form method="post"
           action="{{ url_for('employer.job_edit', job_id=job.id) if not is_new else url_for('employer.job_new') }}"
           class="stack">
+      <input type="hidden" name="job_form_user_id" value="{{ form_user_id }}">
+      {% if not is_new %}<input type="hidden" name="title_edited" value="0">{% endif %}
       <label class="field">
         <span>Job title</span>
         <input type="text" name="title" value="{{ job.title if job else '' }}" maxlength="320" required>
@@ -52,4 +54,13 @@
     <p class="muted small">If you list no required skills, every candidate scores 100 and ties are broken by job title and id.</p>
   </aside>
 </div>
+{% if not is_new %}
+<script>
+  (() => {
+    const title = document.querySelector('input[name="title"]');
+    const edited = document.querySelector('input[name="title_edited"]');
+    if (title && edited) title.addEventListener('input', () => { edited.value = '1'; });
+  })();
+</script>
+{% endif %}
 {% endblock %}

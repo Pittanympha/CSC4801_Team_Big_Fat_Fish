@@ -46,7 +46,7 @@ backend, base image `python:3.13-slim`):
 | Start | `docker run -d --name talentbridge -p 127.0.0.1:8000:8000 -v talentbridge_data:/data talentbridge` | container `Up (healthy)`; the entrypoint runs `init-db` and `seed` on first boot |
 | Health | `curl http://127.0.0.1:8000/healthz` | `{"status":"ok"}` |
 | Seed state | read `/data/app.db` inside the container | 7 users, 4 jobs, 6 applications, 3 interview slots, 1 booking |
-| Tests | `docker exec talentbridge python -m unittest discover -s tests -v` | `Ran 100 tests in 16.201s` — `OK`, exit code 0 (pre-repair record; the audit repair adds 21 regression tests, so the current suite is 121 tests) |
+| Tests | `docker exec talentbridge python -m unittest discover -s tests -v` | `Ran 100 tests in 16.201s` — `OK`, exit code 0 (pre-repair record; the audit repair adds 32 regression tests, so the current suite is 132 tests) |
 
 The image runs the server as the non-root `app` user, keeps `/data` as the only
 writable volume, and declares a `HEALTHCHECK` against `/healthz`. To restore the
@@ -71,7 +71,7 @@ docker exec talentbridge python -m app.cli seed
   exactly one booking and one `409 Slot already booked`.
 - **Security** — scrypt password hashes, signed HttpOnly session cookie, role and
   ownership checks on the server, parameterized SQL, Jinja autoescaping.
-- **Tests** — 121 standard-library `unittest` tests covering every functional
+- **Tests** — 132 standard-library `unittest` tests covering every functional
   requirement, the 401/403/404 contract, SQL injection, XSS, and two-thread
   booking concurrency.
 

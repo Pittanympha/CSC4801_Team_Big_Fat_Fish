@@ -82,6 +82,62 @@ class JobPostingTests(AppTestCase):
         self.assertEqual(delete.status_code, 302)
         self.assertEqual(self.count("jobs"), 0)
 
+    def test_fp_emp_1_stale_company_form_cannot_overwrite_switched_account(self):
+        self.login("other@example.test")
+        self.logout()
+        self.login("hr@example.test")
+        response = self.post(
+            "/employer/company",
+            {
+                "company_form_user_id": str(self.other_employer),
+                "company_name": "Stale Name",
+                "description": "Stale description",
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            self.scalar(
+                "SELECT company_name FROM employer_profiles WHERE user_id = ?",
+                (self.other_employer,),
+            ),
+            "Other Co",
+        )
+
+    def test_fp_emp_2_stale_job_form_cannot_post_to_switched_account(self):
+        self.login("other@example.test")
+        self.logout()
+        self.login("hr@example.test")
+        bytes_before = self.count("jobs")
+        response = self.post(
+            "/employer/jobs/new",
+            {
+                "job_form_user_id": str(self.other_employer),
+                "title": "Stale Job",
+                "description": "Stale description",
+                "skills": "",
+            },
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.count("jobs"), bytes_before)
+
+    def test_fp_emp_2_unchanged_legacy_description_does_not_block_skill_save(self):
+        job_id = self.add_job(self.employer, title="Data Engineer")
+        self.execute(
+            "UPDATE jobs SET description = ? WHERE id = ?",
+            ("Build pipelines.\x0cPage 2.", job_id),
+        )
+        self.login("hr@example.test")
+        response = self.post(
+            f"/employer/jobs/{job_id}/edit",
+            {
+                "title": "Data Engineer",
+                "description": "Build pipelines.\x0cPage 2.",
+                "skills": "Python, Docker",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.fetchall_skills(job_id), ["docker", "python"])
+
     def test_fp_emp_2_description_edit_preserves_legacy_title(self):
         job_id = self.add_job(self.employer, title="Backend Engineer")
         self.execute("UPDATE jobs SET title = ? WHERE id = ?", ("Backend\nEngineer", job_id))
@@ -98,6 +154,25 @@ class JobPostingTests(AppTestCase):
         job = self.fetchone("SELECT title, description FROM jobs WHERE id = ?", (job_id,))
         self.assertEqual(job["title"], "Backend\nEngineer")
         self.assertEqual(job["description"], "Updated description.")
+
+    def test_fp_emp_2_explicit_title_correction_is_not_preserved(self):
+        job_id = self.add_job(self.employer, title="Backend Engineer")
+        self.execute("UPDATE jobs SET title = ? WHERE id = ?", ("Backend\nEngineer", job_id))
+        self.login("hr@example.test")
+        response = self.post(
+            f"/employer/jobs/{job_id}/edit",
+            {
+                "title": "BackendEngineer",
+                "title_edited": "1",
+                "description": "Updated description.",
+                "skills": "Python",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.scalar("SELECT title FROM jobs WHERE id = ?", (job_id,)),
+            "BackendEngineer",
+        )
 
     def fetchall_skills(self, job_id: int):
         with self.app.app_context():
@@ -127,6 +202,15 @@ class JobPostingTests(AppTestCase):
         self.assertEqual(
             self.scalar("SELECT title FROM jobs WHERE id = ?", (job,)), "Valid"
         )
+
+    def test_fp_emp_2_blank_title_with_valid_description_is_rejected(self):
+        self.login("hr@example.test")
+        response = self.post(
+            "/employer/jobs/new",
+            {"title": "   ", "description": "Valid description", "skills": "Python"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.count("jobs"), 0)
 
     def test_fp_emp_2_other_employer_cannot_edit_or_delete_job(self):
         job = self.add_job(self.employer)
@@ -207,6 +291,9 @@ class ApplicantManagementTests(AppTestCase):
         self.assertIn("100", page)
         self.assertIn("50", page)
         self.assertLess(page.index("Alice Strong"), page.index("Bob Weak"))
+        applicant_row = page.split("<tbody>", 1)[1].split("</tr>", 1)[0].lower()
+        self.assertIn("python", applicant_row)
+        self.assertIn("sql", applicant_row)
 
     def test_fp_emp_3_all_four_statuses_can_be_set(self):
         self.login("hr@example.test")

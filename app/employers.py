@@ -39,6 +39,18 @@ def dashboard():
 def company():
     user = current_user()
     if request.method == "POST":
+        submitted = request.form.get("company_form_user_id")
+        if submitted is not None and submitted != str(user["id"]):
+            current = services.get_company_profile(user["id"])
+            return (
+                render_template(
+                    "employer/company.html",
+                    company=current,
+                    form_user_id=user["id"],
+                    error="Your account changed in another tab. Reloaded this account's company profile instead of saving the old form.",
+                ),
+                409,
+            )
         try:
             services.update_company_profile(
                 user["id"],
@@ -47,19 +59,26 @@ def company():
             )
         except AppError as exc:
             company_data = {
+                "id": user["id"],
                 "company_name": request.form.get("company_name", ""),
                 "description": request.form.get("description", ""),
             }
             return (
                 render_template(
-                    "employer/company.html", company=company_data, error=exc.message
+                    "employer/company.html",
+                    company=company_data,
+                    form_user_id=user["id"],
+                    error=exc.message,
                 ),
                 exc.status,
             )
         flash("Company profile saved.", "success")
         return redirect(url_for("employer.company"))
     return render_template(
-        "employer/company.html", company=services.get_company_profile(user["id"]), error=None
+        "employer/company.html",
+        company=services.get_company_profile(user["id"]),
+        form_user_id=user["id"],
+        error=None,
     )
 
 
@@ -68,6 +87,19 @@ def company():
 def job_new():
     user = current_user()
     if request.method == "POST":
+        submitted = request.form.get("job_form_user_id")
+        if submitted is not None and submitted != str(user["id"]):
+            return (
+                render_template(
+                    "employer/job_form.html",
+                    job=None,
+                    skills_text="",
+                    is_new=True,
+                    form_user_id=user["id"],
+                    error="Your account changed in another tab. This draft was not posted.",
+                ),
+                409,
+            )
         try:
             job_id = services.save_job(
                 user["id"],
@@ -87,6 +119,7 @@ def job_new():
                     job=job,
                     skills_text=request.form.get("skills", ""),
                     is_new=True,
+                    form_user_id=user["id"],
                     error=exc.message,
                 ),
                 exc.status,
@@ -94,7 +127,12 @@ def job_new():
         flash("Job posted.", "success")
         return redirect(url_for("employer.job_slots", job_id=job_id))
     return render_template(
-        "employer/job_form.html", job=None, skills_text="", is_new=True, error=None
+        "employer/job_form.html",
+        job=None,
+        skills_text="",
+        is_new=True,
+        form_user_id=user["id"],
+        error=None,
     )
 
 
@@ -104,10 +142,26 @@ def job_edit(job_id: int):
     user = current_user()
     job = services.get_employer_job(user["id"], job_id)
     if request.method == "POST":
+        submitted = request.form.get("job_form_user_id")
+        if submitted is not None and submitted != str(user["id"]):
+            return (
+                render_template(
+                    "employer/job_form.html",
+                    job=job,
+                    skills_text=", ".join(job["required_skills"]),
+                    is_new=False,
+                    form_user_id=user["id"],
+                    error="Your account changed in another tab. This edit was not saved.",
+                ),
+                409,
+            )
         title = request.form.get("title", "")
         stored_title = job["title"]
         sanitized = stored_title.replace("\r", "").replace("\n", "")
-        preserve_title = title == stored_title or title == sanitized
+        preserve_title = (
+            request.form.get("title_edited") != "1"
+            and (title == stored_title or title == sanitized)
+        )
         if preserve_title:
             # A single-line input drops legacy newlines; preserve the
             # accepted stored title unless the user actually edited it.
@@ -133,6 +187,7 @@ def job_edit(job_id: int):
                     job=job_data,
                     skills_text=request.form.get("skills", ""),
                     is_new=False,
+                    form_user_id=user["id"],
                     error=exc.message,
                 ),
                 exc.status,
@@ -144,6 +199,7 @@ def job_edit(job_id: int):
         job=job,
         skills_text=", ".join(job["required_skills"]),
         is_new=False,
+        form_user_id=user["id"],
         error=None,
     )
 

@@ -41,6 +41,8 @@ class MatchingFormulaTests(unittest.TestCase):
         self.assertIsInstance(score, int)
         self.assertEqual(calculate_match_score([], ["a"]), 0)
         self.assertEqual(calculate_match_score(["a"], ["a"]), 100)
+        # 2/3 must floor to 66, not round to 67.
+        self.assertEqual(calculate_match_score(["a", "b"], ["a", "b", "c"]), 66)
 
 
 class MatchingOrderingTests(AppTestCase):
@@ -88,6 +90,19 @@ class MatchingOrderingTests(AppTestCase):
             [alice, alice_lower, zoe, bob],
         )
         self.assertEqual([row["score"] for row in applicants], [100, 100, 100, 50])
+
+    def test_fp_match_1_equal_names_tie_break_uses_candidate_id(self):
+        job = self.add_job(self.employer, "Backend", "Python, SQL")
+        first = self.add_user("first@example.test", "Candidate", "Same Name")
+        second = self.add_user("second@example.test", "Candidate", "Same Name")
+        for candidate in (first, second):
+            self.call(services.update_candidate_profile, candidate, "Same Name", "Python, SQL", "")
+        # Insert applications in reverse order so application_id would reverse
+        # the expected candidate-id order.
+        self.add_application(second, job, "Pending")
+        self.add_application(first, job, "Pending")
+        applicants = self.call(services.list_applicants, self.employer, job)
+        self.assertEqual([row["candidate_id"] for row in applicants], [first, second])
 
     def test_fp_match_1_same_score_in_candidate_and_employer_views(self):
         job = self.add_job(self.employer, "Backend", "Python, SQL")

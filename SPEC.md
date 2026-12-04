@@ -128,9 +128,10 @@ to the score.
 
 - Registration accepts exactly two roles: `Candidate` and `Employer`. Any other
   role is rejected with `400`.
-- Email is trimmed, case-folded, and unique case-insensitively at the database
-  level (`COLLATE NOCASE` + `UNIQUE`); `casefold()` keeps Greek final sigma and
-  similar Unicode case variants in the same identity.
+- Email is trimmed, case-folded, and IDNA-normalizes the domain, and is unique
+  case-insensitively at the database level (`COLLATE NOCASE` + `UNIQUE`);
+  `casefold()` keeps Greek final sigma and similar Unicode case variants in the
+  same identity, while U-label/A-label domain spellings normalize to one form.
 - Passwords must be at least 8 characters. They are hashed with Werkzeug's
   `scrypt` implementation (`generate_password_hash(..., method="scrypt")`),
   which uses a random salt and is a memory-hard password hash designed for this

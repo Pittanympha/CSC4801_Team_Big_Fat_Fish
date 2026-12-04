@@ -27,6 +27,38 @@ class AvailabilityTests(AppTestCase):
         end = start + timedelta(minutes=minutes)
         return start.strftime("%Y-%m-%dT%H:%M"), end.strftime("%Y-%m-%dT%H:%M")
 
+    def test_fp_sched_1_available_slots_are_own_employer_and_future_only(self):
+        own = self.add_slot(
+            self.employer,
+            self.job,
+            start=utc_now() + timedelta(hours=2),
+            minutes=30,
+        )
+        other_job = self.add_job(self.other, "Other Role", "Python")
+        self.add_slot(self.other, other_job, start=utc_now() + timedelta(hours=2), minutes=30)
+        self.add_slot(
+            self.employer,
+            self.job,
+            start=utc_now() - timedelta(hours=2),
+            minutes=30,
+        )
+        self.execute("UPDATE applications SET status = 'Interviewing' WHERE id = ?", (self.application,))
+        rows = self.call(
+            services.list_available_slots,
+            self.candidate,
+            self.application,
+        )
+        self.assertEqual([row["id"] for row in rows], [own])
+
+    def test_fp_sched_1_rejects_twenty_five_minute_duration(self):
+        self.login("hr@example.test")
+        start, end = self._form_times(minutes=25)
+        response = self.post(
+            f"/employer/jobs/{self.job}/slots", {"start_at": start, "end_at": end}
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.count("interview_slots"), 0)
+
     def test_fp_sched_1_employer_creates_thirty_minute_future_slot(self):
         self.login("hr@example.test")
         start, end = self._form_times()

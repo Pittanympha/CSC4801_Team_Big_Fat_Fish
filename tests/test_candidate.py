@@ -46,6 +46,26 @@ class CandidateProfileTests(AppTestCase):
         self.assertEqual(other_profile["skills"], [])
         self.assertEqual(other_profile["resume_text"], "")
 
+    def test_fp_can_1_unchanged_legacy_controls_do_not_block_skill_save(self):
+        self.execute(
+            "UPDATE users SET display_name = ? WHERE id = ?",
+            ("Ana\tLee", self.candidate),
+        )
+        self.login("cand@example.test")
+        response = self.post(
+            "/candidate/profile",
+            {
+                "display_name": "Ana\tLee",
+                "skills": "Python, SQL",
+                "resume_text": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.call(services.get_candidate_profile, self.candidate)["skills"],
+            ["python", "sql"],
+        )
+
     def test_fp_can_1_stale_profile_form_cannot_overwrite_switched_account(self):
         self.login("other@example.test")
         self.post(

@@ -18,6 +18,7 @@
 <div class="split">
   <section class="card">
     <form method="post" action="{{ url_for('employer.company') }}" class="stack">
+      <input type="hidden" name="company_form_user_id" value="{{ form_user_id }}">
       <label class="field">
         <span>Company name</span>
         <input type="text" name="company_name" value="{{ company.company_name }}" maxlength="320" required>

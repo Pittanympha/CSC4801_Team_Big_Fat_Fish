@@ -36,6 +36,45 @@ MAX_RESUME_LENGTH = 100_000
 MIN_PASSWORD_LENGTH = 8
 
 
+def _normalize_email(email: str) -> str:
+    """Trim, reject controls, case-fold, and IDNA-normalize the domain.
+
+    U-label and A-label domain spellings (bücher.example /
+    xn--bcher-kva.example) are the same DNS name and must be one identity.
+    """
+    text = (email or "").strip()
+    _reject_control(text, "Email")
+    local, separator, domain = text.rpartition("@")
+    if not separator or not local or not domain:
+        raise ValidationError("Enter a valid email address.")
+    try:
+        ascii_domain = domain.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise ValidationError("Enter a valid email address.") from None
+    normalized = local.casefold() + "@" + ascii_domain.casefold()
+    if len(normalized) > 254 or not EMAIL_PATTERN.match(normalized):
+        raise ValidationError("Enter a valid email address.")
+    return normalized
+
+
+def _email_candidates(email: str) -> list[str]:
+    """Lookup forms for current (normalized) and pre-upgrade stored emails."""
+    text = (email or "").strip()
+    if not text:
+        return []
+    candidates = [text.lower()]
+    try:
+        normalized = _normalize_email(text)
+    except ValidationError:
+        normalized = None
+    if normalized and normalized not in candidates:
+        candidates.append(normalized)
+    folded = text.casefold()
+    if folded not in candidates:
+        candidates.append(folded)
+    return candidates
+
+
 _CONTROL_ALL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _CONTROL_TEXT_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -67,14 +106,10 @@ def get_user(user_id: int) -> dict | None:
 
 def create_user(email: str, password: str, display_name: str, role: str) -> int:
     """Register one Candidate or Employer account and its empty profile."""
-    email = (email or "").strip()
     display_name = (display_name or "").strip()
     password = password or ""
     _reject_control(display_name, "Display name")
-    _reject_control(email, "Email")
-    # casefold(), not lower(), so Greek final sigma and similar case variants
-    # cannot create two accounts for the same address.
-    email = email.casefold()
+    email = _normalize_email(email)
 
     if role not in ROLES:
         raise ValidationError("Choose either Candidate or Employer.")
@@ -82,8 +117,6 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
         raise ValidationError("Display name is required.")
     if len(display_name) > 120:
         raise ValidationError("Display name must be 120 characters or fewer.")
-    if len(email) > 254 or not EMAIL_PATTERN.match(email):
-        raise ValidationError("Enter a valid email address.")
     if len(password) < MIN_PASSWORD_LENGTH:
         raise ValidationError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
     if len(password) > 1024:
@@ -118,13 +151,16 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
 
 
 def authenticate(email: str, password: str) -> dict | None:
-    email = (email or "").strip().casefold()
-    if not email or not password:
+    if not password:
         return None
-    row = get_db().execute(
-        "SELECT id, email, role, display_name, password_hash FROM users WHERE email = ?",
-        (email,),
-    ).fetchone()
+    row = None
+    for candidate in _email_candidates(email):
+        row = get_db().execute(
+            "SELECT id, email, role, display_name, password_hash FROM users WHERE email = ?",
+            (candidate,),
+        ).fetchone()
+        if row is not None:
+            break
     if row is None:
         return None
     if not verify_password(row["password_hash"], password):
@@ -162,8 +198,18 @@ def update_candidate_profile(
 ) -> None:
     display_name = (display_name or "").strip()
     resume_text = resume_text or ""
-    _reject_control(display_name, "Display name")
-    _reject_control(resume_text, "Resume", allow_newlines=True)
+    current = get_db().execute(
+        "SELECT u.display_name, p.resume_text FROM users u "
+        "LEFT JOIN candidate_profiles p ON p.user_id = u.id "
+        "WHERE u.id = ? AND u.role = ?",
+        (candidate_id, ROLE_CANDIDATE),
+    ).fetchone()
+    legacy_display = current is not None and display_name == current["display_name"]
+    legacy_resume = current is not None and resume_text == current["resume_text"]
+    if not legacy_display:
+        _reject_control(display_name, "Display name")
+    if not legacy_resume:
+        _reject_control(resume_text, "Resume", allow_newlines=True)
     if not display_name:
         raise ValidationError("Display name is required.")
     if len(display_name) > 120:
@@ -221,8 +267,16 @@ def get_company_profile(employer_id: int) -> dict:
 def update_company_profile(employer_id: int, company_name: str, description: str) -> None:
     company_name = (company_name or "").strip()
     description = (description or "").strip()
-    _reject_control(company_name, "Company name")
-    _reject_control(description, "Company description", allow_newlines=True)
+    current = get_db().execute(
+        "SELECT company_name, description FROM employer_profiles WHERE user_id = ?",
+        (employer_id,),
+    ).fetchone()
+    legacy_name = current is not None and company_name == current["company_name"]
+    legacy_description = current is not None and description == current["description"]
+    if not legacy_name:
+        _reject_control(company_name, "Company name")
+    if not legacy_description:
+        _reject_control(description, "Company description", allow_newlines=True)
     if not company_name:
         raise ValidationError("Company name is required.")
     if len(company_name) > 160:
@@ -536,9 +590,19 @@ def save_job(
 ) -> int:
     title = (title or "") if allow_legacy_title else (title or "").strip()
     description = (description or "").strip()
-    if not allow_legacy_title:
+    stored = None
+    if job_id is not None:
+        stored = get_db().execute(
+            "SELECT title, description FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+    legacy_title = allow_legacy_title or (
+        stored is not None and title == stored["title"]
+    )
+    legacy_description = stored is not None and description == stored["description"]
+    if not legacy_title:
         _reject_control(title, "Job title")
-    _reject_control(description, "Job description", allow_newlines=True)
+    if not legacy_description:
+        _reject_control(description, "Job description", allow_newlines=True)
     if not title:
         raise ValidationError("Job title is required.")
     if len(title) > 160:

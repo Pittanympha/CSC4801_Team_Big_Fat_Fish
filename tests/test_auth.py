@@ -102,6 +102,26 @@ class RegistrationAndSessionTests(AppTestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(self.count("users"), 0)
 
+    def test_fp_auth_1_idn_unicode_and_punycode_are_one_account(self):
+        unicode_email = "fish-idn@bücher.example"
+        ascii_email = "fish-idn@xn--bcher-kva.example"
+        base = {
+            "display_name": "IDN Candidate",
+            "password": "SecurePass123!",
+            "role": "Candidate",
+        }
+        self.assertEqual(self.post("/register", {**base, "email": unicode_email}).status_code, 302)
+        self.logout()
+        self.assertEqual(self.post("/register", {**base, "email": ascii_email}).status_code, 409)
+        self.assertEqual(self.count("users"), 1)
+        self.login(ascii_email, "SecurePass123!")
+        self.assertEqual(self.get("/candidate/profile").status_code, 200)
+
+    def test_fp_auth_1_legacy_casefold_email_can_still_login(self):
+        self.add_user("straße@example.test")
+        self.login("straße@example.test")
+        self.assertEqual(self.get("/candidate/profile").status_code, 200)
+
     def test_fp_auth_1_nul_email_is_rejected_before_uniqueness(self):
         response = self.post(
             "/register",

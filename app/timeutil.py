@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-_OFFSET_RE = re.compile(r"([+-])(\d{2}):(\d{2})(?::(\d{2}))?$")
+_OFFSET_RE = re.compile(r"([+-])(\d{2})(?::?(\d{2}))?(?::?(\d{2}))?(?:[.,](\d+))?$")
 
 
 def _validate_offset(text: str) -> None:
@@ -18,8 +18,8 @@ def _validate_offset(text: str) -> None:
     match = _OFFSET_RE.search(text)
     if not match:
         return
-    _, hours, minutes, seconds = match.groups()
-    if int(hours) > 23 or int(minutes) > 59 or int(seconds or 0) > 59:
+    _, hours, minutes, seconds, _fraction = match.groups()
+    if int(hours) > 23 or int(minutes or 0) > 59 or int(seconds or 0) > 59:
         raise ValueError("invalid UTC offset")
 
 

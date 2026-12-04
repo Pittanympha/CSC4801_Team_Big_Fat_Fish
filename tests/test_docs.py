@@ -156,8 +156,8 @@ class DocumentationTests(unittest.TestCase):
     def test_fp_proc_1_browser_limits_match_server_text_limits(self):
         templates = PROJECT_ROOT / "app" / "templates"
         checks = {
-            "auth/register.html": ['maxlength="240"', 'maxlength="320"'],
-            "auth/login.html": ['type="text"', 'maxlength="320"'],
+            "auth/register.html": ['maxlength="240"', 'maxlength="508"'],
+            "auth/login.html": ['type="text"', 'maxlength="508"'],
             "candidate/profile.html": ['maxlength="240"'],
             "employer/job_form.html": ['maxlength="320"'],
             "employer/company.html": ['maxlength="320"', 'maxlength="10000"'],
