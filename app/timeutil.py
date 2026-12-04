@@ -15,6 +15,9 @@ _OFFSET_RE = re.compile(r"([+-])(\d{2})(?::?(\d{2}))?(?::?(\d{2}))?(?:[.,](\d+))
 
 def _validate_offset(text: str) -> None:
     """Reject offsets Python would silently normalize (e.g. +01:75 -> +02:15)."""
+    if "T" not in text and " " not in text:
+        # A date-only value has no offset; do not read its day as one.
+        return
     match = _OFFSET_RE.search(text)
     if not match:
         return

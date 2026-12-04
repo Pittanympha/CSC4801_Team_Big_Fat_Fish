@@ -117,7 +117,7 @@ Deletion rules:
 - Bookings are never deleted when an application leaves `Interviewing`; the
   slot therefore remains unavailable (FP-SCHED-2).
 
-Skills are stored normalized (`trim`, lower-case, empty removed, duplicates
+Skills are stored normalized (`trim`, case-fold, empty removed, duplicates
 removed) in `candidate_skills` and `job_skills`, so matching never depends on
 display formatting. The raw resume is stored separately and is never an input
 to the score.

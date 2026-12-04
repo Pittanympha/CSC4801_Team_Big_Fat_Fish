@@ -40,6 +40,7 @@
     {% else %}
       <p class="muted">You have not applied to this role yet.</p>
       <form method="post" action="{{ url_for('candidate.apply', job_id=job.id) }}">
+        <input type="hidden" name="candidate_form_user_id" value="{{ form_user_id }}">
         <button class="btn btn-primary btn-block" type="submit">Apply now</button>
       </form>
       <p class="muted small">A new application starts as <strong>Pending</strong>. You can apply once per job.</p>

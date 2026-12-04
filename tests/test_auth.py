@@ -122,6 +122,24 @@ class RegistrationAndSessionTests(AppTestCase):
         self.login("straße@example.test")
         self.assertEqual(self.get("/candidate/profile").status_code, 200)
 
+    def test_fp_auth_1_legacy_unicode_idn_row_accepts_punycode_login(self):
+        self.add_user("fish@bücher.example")
+        self.login("fish@xn--bcher-kva.example")
+        self.assertEqual(self.get("/candidate/profile").status_code, 200)
+        self.logout()
+        self.assertEqual(
+            self.post(
+                "/register",
+                {
+                    "email": "fish@xn--bcher-kva.example",
+                    "display_name": "Duplicate",
+                    "password": "SecurePass123!",
+                    "role": "Candidate",
+                },
+            ).status_code,
+            409,
+        )
+
     def test_fp_auth_1_nul_email_is_rejected_before_uniqueness(self):
         response = self.post(
             "/register",

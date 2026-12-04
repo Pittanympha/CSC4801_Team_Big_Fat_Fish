@@ -32,3 +32,8 @@ class OffsetValidationTests(unittest.TestCase):
             parse_utc("2026-12-04T10:00:00Z").isoformat(),
             "2026-12-04T10:00:00+00:00",
         )
+
+    def test_plain_dates_are_not_read_as_offsets(self):
+        for value in ("2027-01-23", "2027-01-24", "2027-01-31"):
+            with self.subTest(value=value):
+                self.assertEqual(parse_utc(value).isoformat(), value + "T00:00:00+00:00")

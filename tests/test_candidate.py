@@ -35,6 +35,30 @@ class CandidateProfileTests(AppTestCase):
         self.assertIn("Cand Updated", page)
         self.assertIn("Private resume text.", page)
 
+    def test_fp_can_3_stale_apply_form_cannot_apply_for_switched_account(self):
+        self.login("cand@example.test")
+        self.assertEqual(
+            self.post(
+                f"/candidate/jobs/{self.job}/apply",
+                {"candidate_form_user_id": str(self.candidate)},
+            ).status_code,
+            302,
+        )
+        self.logout()
+        self.login("other@example.test")
+        response = self.post(
+            f"/candidate/jobs/{self.job}/apply",
+            {"candidate_form_user_id": str(self.candidate)},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            self.scalar(
+                "SELECT COUNT(*) FROM applications WHERE candidate_id = ?",
+                (self.other,),
+            ),
+            0,
+        )
+
     def test_fp_can_1_profile_update_only_changes_the_signed_in_candidate(self):
         self.login("cand@example.test")
         self.post(

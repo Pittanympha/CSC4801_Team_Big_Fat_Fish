@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from . import services
 from .constants import ROLE_CANDIDATE
@@ -98,13 +98,18 @@ def resume(candidate_id: int):
 def job_detail(job_id: int):
     user = current_user()
     job = services.get_candidate_job(user["id"], job_id)
-    return render_template("candidate/job_detail.html", job=job)
+    return render_template(
+        "candidate/job_detail.html", job=job, form_user_id=user["id"]
+    )
 
 
 @bp.post("/jobs/<int:job_id>/apply")
 @login_required(ROLE_CANDIDATE)
 def apply(job_id: int):
     user = current_user()
+    submitted = request.form.get("candidate_form_user_id")
+    if submitted is not None and submitted != str(user["id"]):
+        abort(409, description="Your account changed in another tab. This application was not submitted.")
     services.create_application(user["id"], job_id)
     flash("Application submitted with status Pending.", "success")
     return redirect(url_for("candidate.applications"))

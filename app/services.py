@@ -69,6 +69,16 @@ def _email_candidates(email: str) -> list[str]:
         normalized = None
     if normalized and normalized not in candidates:
         candidates.append(normalized)
+    local, separator, domain = text.rpartition("@")
+    if separator and domain and "xn--" in domain.lower():
+        try:
+            unicode_domain = domain.encode("ascii").decode("idna")
+        except UnicodeError:
+            unicode_domain = ""
+        if unicode_domain:
+            decoded = local.casefold() + "@" + unicode_domain.casefold()
+            if decoded not in candidates:
+                candidates.append(decoded)
     folded = text.casefold()
     if folded not in candidates:
         candidates.append(folded)
@@ -128,6 +138,11 @@ def create_user(email: str, password: str, display_name: str, role: str) -> int:
     now = iso_z(utc_now())
     try:
         with transaction() as db:
+            for candidate in _email_candidates(email):
+                if db.execute(
+                    "SELECT 1 FROM users WHERE email = ?", (candidate,)
+                ).fetchone():
+                    raise ConflictError("An account with this email already exists.")
             cursor = db.execute(
                 "INSERT INTO users (email, password_hash, role, display_name, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
@@ -706,7 +721,8 @@ def list_slots(employer_id: int, job_id: int) -> list[dict]:
     _get_owned_job(employer_id, job_id)
     rows = get_db().execute(
         "SELECT s.id, s.start_at, s.end_at, s.created_at, "
-        "       b.id AS booking_id, u.display_name AS booked_by "
+        "       b.id AS booking_id, u.display_name AS booked_by, "
+        "       u.email AS booked_by_email, a.candidate_id AS booked_candidate_id "
         "FROM interview_slots s "
         "LEFT JOIN bookings b ON b.slot_id = s.id "
         "LEFT JOIN applications a ON a.id = b.application_id "

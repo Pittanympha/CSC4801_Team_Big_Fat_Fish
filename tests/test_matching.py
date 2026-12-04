@@ -30,6 +30,8 @@ class MatchingFormulaTests(unittest.TestCase):
             calculate_match_score([" Python ", "PYTHON"], ["python", "sql"]),
             50,
         )
+        self.assertEqual(calculate_match_score(["Straße"], ["STRASSE"]), 100)
+        self.assertEqual(normalize_skills("Straße, STRASSE"), {"strasse"})
 
     def test_fp_match_1_empty_required_set_scores_one_hundred(self):
         self.assertEqual(calculate_match_score([], []), 100)

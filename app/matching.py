@@ -14,7 +14,7 @@ from collections.abc import Iterable
 def normalize_skills(values: Iterable[str] | str | None) -> set[str]:
     """Normalize skill input to a set.
 
-    Trims surrounding whitespace, lower-cases, drops empty values, and removes
+    Trims surrounding whitespace, case-folds, drops empty values, and removes
     duplicates. A comma-separated string is accepted for form handling; any
     other iterable of strings (or ``None``) is also supported.
     """
@@ -30,7 +30,7 @@ def normalize_skills(values: Iterable[str] | str | None) -> set[str]:
         if raw is None:
             continue
         for piece in str(raw).split(","):
-            skill = piece.strip().lower()
+            skill = piece.strip().casefold()
             if skill:
                 normalized.add(skill)
     return normalized

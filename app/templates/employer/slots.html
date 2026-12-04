@@ -54,7 +54,7 @@
             <td>
               {% if slot.booking_id %}
                 <span class="badge badge-interviewing">Booked</span>
-                <div class="muted small">{{ slot.booked_by }}</div>
+                <div class="muted small">{{ slot.booked_by }} · {{ slot.booked_by_email }}</div>
               {% elif slot.start_at > now_iso %}
                 <span class="badge badge-accepted">Available</span>
               {% else %}

@@ -59,6 +59,16 @@ class AvailabilityTests(AppTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.count("interview_slots"), 0)
 
+    def test_fp_sched_1_slot_list_shows_booker_email(self):
+        self.add_slot(
+            self.employer,
+            self.job,
+            booked_by_application=self.application,
+        )
+        self.login("hr@example.test")
+        page = self.body(self.get(f"/employer/jobs/{self.job}/slots"))
+        self.assertIn("cand@example.test", page)
+
     def test_fp_sched_1_employer_creates_thirty_minute_future_slot(self):
         self.login("hr@example.test")
         start, end = self._form_times()
